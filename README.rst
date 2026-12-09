@@ -202,8 +202,9 @@ Version   Description
           * Fix the MultiQC report subtitle
           * Fix failure when multiqc has nothing to report
           * add seqkit in environment.yml
-          * requires sequana >=0.26.1 for the new variant calling report (variant types,
-            variants along the genome, variant rate, variants per gene, amino acid changes)
+          * requires sequana >=0.26.1 for the new variant calling report
+            (variant types, variants along the genome, variant rate,
+            variants per gene, amino acid changes)
 1.6.0     * Fix freebayes_vcf_filter and joint_freebayes_vcf_filter rules that
             ignored their config.yaml settings: the filter parameters
             (frequency, freebayes_score, min_depth, etc.) were never passed to
