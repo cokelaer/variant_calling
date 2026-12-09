@@ -14,7 +14,6 @@ dependencies:
 - fastqc
 - picard>2.26
 - samtools>=1.15
-- bamtools
 - minimap2
 - seqkit
 - pulp>=2.8

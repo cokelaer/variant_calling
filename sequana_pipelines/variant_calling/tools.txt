@@ -7,4 +7,3 @@ picard
 sambamba
 samtools
 snpEff
-bamtools
