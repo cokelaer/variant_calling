@@ -44,13 +44,15 @@ apptainers:
     snpeff:  https://zenodo.org/record/17098202/files/snpeff_5.2.0.img
 
 # you may add ID, PF, SM, PU, LB read tags
+# If ID is empty, the sample name is used. With joint calling, the sample name
+# is always used since read group IDs must be unique.
 #
 add_read_group:
     options: ''
     PL: Illumina
     LB: unknown
     PU: unknown
-    ID: '1'
+    ID: ''
 
 
 minimap2:
@@ -293,10 +295,13 @@ joint_freebayes_vcf_filter:
 # cut_tail_mean_quality to set the mean quality threshold (default 20)
 # Other useful options: --disable_adapter_trimming and --disable_quality_filtering.
 # or -n 5 (minimum number of Ns required to discard a read)
+#
+# The default values are meant for short reads. fastp is disabled (do: false)
+# when --nanopore or --pacbio are used.
 fastp:
     do: true
     options: '--cut_tail'
-    min_length_required: 20
+    minimum_length: 20
     adapters: ''
     quality: 15
     threads: 4
