@@ -189,6 +189,21 @@ Changelog
 ========= ======================================================================
 Version   Description
 ========= ======================================================================
+1.7.0     * Fix fastp on single-end data (requires sequana-wrappers >=26.4.16)
+          * Fix joint calling: read group IDs are now the sample names
+          * Fix failure with some contig names (e.g. plasmid)
+          * Fix bwa_split on single-end data
+          * Fix BAM input: fastp is disabled and the read tag is not needed
+          * Fix ignored settings: bwa threads, bwa_index threads and options,
+            bwa_split options, threads, tmp_directory and resources
+          * Fix the fastp minimum length: the config key is now minimum_length
+          * --nanopore and --pacbio disable fastp and cannot be used with
+            --aligner-choice bwa or bwa_split
+          * Fix the MultiQC report subtitle
+          * Fix failure when multiqc has nothing to report
+          * add seqkit in environment.yml
+          * requires sequana >=0.26.1 for the new variant calling report (variant types,
+            variants along the genome, variant rate, variants per gene, amino acid changes)
 1.6.0     * Fix freebayes_vcf_filter and joint_freebayes_vcf_filter rules that
             ignored their config.yaml settings: the filter parameters
             (frequency, freebayes_score, min_depth, etc.) were never passed to

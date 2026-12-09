@@ -74,14 +74,14 @@ help = init_click(
     is_flag=True,
     default=False,
     show_default=True,
-    help="if set, fix minimap2 as the aligner, and uses -x map-ont for the minimap2 options",
+    help="if set, fix minimap2 as the aligner, and uses -x map-ont for the minimap2 options. Also disables fastp",
 )
 @click.option(
     "--pacbio",
     is_flag=True,
     default=False,
     show_default=True,
-    help="if set, fix minimap2 as the aligner, and uses -x map-pb for the minimap2 options",
+    help="if set, fix minimap2 as the aligner, and uses -x map-pb for the minimap2 options. Also disables fastp",
 )
 @click.option("--do-joint-calling", "do_joint_calling", is_flag=True, help="do the joint calling analysis")
 @click.option(
@@ -94,6 +94,13 @@ help = init_click(
 @click.option("-o", "--circular", is_flag=True, help="Recommended for bacteria genomes and circularised genomes")
 @click.option("--reference-file", "reference", required=True, help="The input reference to mapped reads onto")
 def main(**options):
+    # long reads are mapped with minimap2; do not silently ignore another choice
+    explicit = click.get_current_context().get_parameter_source("aligner").name != "DEFAULT"
+    if explicit and options["aligner"] != "minimap2":
+        for name in ["nanopore", "pacbio"]:
+            if options[name]:
+                raise click.UsageError(f"--{name} cannot be used with --aligner-choice {options['aligner']}")
+
     # the real stuff is here
     manager = SequanaManager(options, NAME)
     manager.setup()
@@ -146,13 +153,20 @@ def main(**options):
         cfg.minimap2.options = "-x map-ont"
         cfg.input_readtag = ""
         cfg.fastqc.do = False
+        cfg.fastp.do = False
     elif options.pacbio:
         cfg.general.aligner_choice = "minimap2"
         cfg.minimap2.options = "-x map-pb"
         cfg.input_readtag = ""
         cfg.fastqc.do = False
+        cfg.fastp.do = False
     else:
         cfg.general.aligner_choice = options.aligner
+
+    if cfg.input_pattern.endswith("bam"):
+        # BAM files have no read tag and are already mapped: nothing to trim
+        cfg.input_readtag = ""
+        cfg.fastp.do = False
 
     if options.from_project:
         raise NotImplementedError

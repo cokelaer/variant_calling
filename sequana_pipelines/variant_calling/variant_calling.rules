@@ -42,6 +42,11 @@ chunksize = config['freebayes']['chunksize']
 if len(manager.samples) == 1:
     config["joint_freebayes"]["do"] = False
 
+# BAM input: reads are already mapped, there is nothing to trim
+if config["input_pattern"].endswith("bam"):
+    config["fastp"]["do"] = False
+    manager.config.fastp.do = False
+
 # Hack
 if not config['input_readtag'] or config['input_readtag'].strip() == "":
     # undesired feature right now. if input_read_tag is empty,
@@ -54,7 +59,12 @@ if not config['input_readtag'] or config['input_readtag'].strip() == "":
 # ================================================== Define outputs
 expected_output = []
 
-others = ["multiqc/multiqc_report.html"]
+others = []
+
+# without any of these steps, multiqc has nothing to report and would fail
+multiqc_sections = ["fastp", "fastqc", "sambamba_markdup", "sequana_coverage", "snpeff"]
+if any(config[section]["do"] for section in multiqc_sections):
+    others += ["multiqc/multiqc_report.html"]
 
 if config['joint_freebayes']['do']:
     others += ["joint_calling/variant_calling.html"]
@@ -64,7 +74,9 @@ rule all:
     input:
         ".sequana/rulegraph.svg",
         "outputs/stats.csv",
-        others
+        others,
+        # filled below; must not depend on multiqc to be built
+        lambda wildcards: expected_output
 
 
 reference_file  = config["general"]["reference_file"]
@@ -172,7 +184,8 @@ if manager.config.fastp.do:
                 "logs/fastp/{sample}.log"
             params:
                 options=options_fastp,
-                adapters=config["fastp"]["adapters"]
+                adapters=config["fastp"]["adapters"],
+                out2=""
             threads:
                 config["fastp"].get("threads", 4)
             resources:
@@ -180,7 +193,7 @@ if manager.config.fastp.do:
             container:
                 config['apptainers']['fastp']
             shell:
-                manager.get_shell("fastp/run", "v1")
+                manager.get_shell("fastp/run", "v2")
 
 
 if config['fastqc']['do']:
@@ -216,11 +229,11 @@ rule bwa_index:
     log:
         "reference/build.log"
     params:
-        options=config['bwa'].get('index_options', ""),
+        options=config['bwa_index'].get('options', ""),
         index_algorithm=config['bwa'].get('index_algorithm', "is")
     container:
         config['apptainers']['sequana_tools']
-    threads: 2
+    threads: config["bwa_index"]["threads"]
     resources:
         **config["bwa_index"]["resources"],
     shell:
@@ -255,7 +268,7 @@ if not config["input_pattern"].endswith("bam"):
                 tmp_directory=config["bwa"]["tmp_directory"]
             container:
                 config['apptainers']['sequana_tools']
-            threads: 2
+            threads: config["bwa"]["threads"]
             resources:
                 **config["bwa"]["resources"]
             shell:
@@ -270,11 +283,25 @@ if not config["input_pattern"].endswith("bam"):
                 directory("{sample}/split/"),
             params:
                 nreads=config["bwa_split"]["nreads"],
+            log:
+                "{sample}/split_fasta.log"
             container:
                 config["apptainers"]["seqkit"]
             shell:
                 """
-                seqkit split2 --by-size {params.nreads} -O {wildcards.sample}/split -1 {input[0]} -2 {input[1]}
+                # seqkit names the chunks after its input files, so we use links
+                # with the names expected by bwa_intermediate
+                mkdir -p {wildcards.sample}/split_input
+                files=({input})
+                r1={wildcards.sample}/split_input/{wildcards.sample}_R1_.fastq.gz
+                ln -sf "$(realpath ${{files[0]}})" $r1
+                reads="$r1"
+                if [ ${{#files[@]}} -eq 2 ]; then
+                    r2={wildcards.sample}/split_input/{wildcards.sample}_R2_.fastq.gz
+                    ln -sf "$(realpath ${{files[1]}})" $r2
+                    reads="-1 $r1 -2 $r2"
+                fi
+                seqkit split2 --by-size {params.nreads} -O {wildcards.sample}/split $reads > {log} 2>&1
                 """
 
         def get_bwa_input():
@@ -298,11 +325,11 @@ if not config["input_pattern"].endswith("bam"):
             log:
                 "{sample}/split/{sample}.{splitid}.log",
             params:
-                options=config["bwa"]["options"],
-                tmp_directory=config["bwa"]["tmp_directory"],
-            threads: 2
+                options=config["bwa_split"]["options"],
+                tmp_directory=config["bwa_split"]["tmp_directory"],
+            threads: config["bwa_split"]["threads"]
             resources:
-                **config["bwa"]["resources"],
+                **config["bwa_split"]["resources"],
             container:
                 config["apptainers"]["bwa"]
             shell:
@@ -385,7 +412,8 @@ rule add_read_group:
         PL=config["add_read_group"].get("PL", "Illumina"),
         LB=config["add_read_group"].get("LB", "unknown"),
         PU=config["add_read_group"].get("PU", "unknown"),
-        ID=config["add_read_group"].get("ID", "1"),
+        # read group IDs must differ between samples for the joint calling
+        ID="{sample}" if config["joint_freebayes"]["do"] else config["add_read_group"].get("ID") or "{sample}",
     container:
         config['apptainers']['sequana_tools']
     shell:
@@ -609,11 +637,9 @@ def aggregate_freebayes(wildcards):
     checkpoint_output = checkpoints.get_regions.get(**wildcards).output["dir"]
     files = glob.glob(checkpoint_output + "/*bed")
 
-    # Extract values using list comprehension
-    split = lambda x: x.split('/')[-1]
-
-    chroms = [split(f).split(".region.")[0].strip(".data") for f in files]
-    chunks = [split(f).split('.region')[1].strip(".bed") for f in files]
+    # file names are data.{chrom}.region.{chunk}.bed
+    names = [os.path.basename(f)[len("data."):-len(".bed")] for f in files]
+    chroms, chunks = zip(*[name.rsplit(".region.", 1) for name in names])
 
     # Sort by chroms (lexicographically) and chunks (numerically)
     sorted_pairs = sorted(zip(chroms, chunks), key=lambda x: (x[0], int(x[1])))

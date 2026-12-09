@@ -349,7 +349,7 @@ mapping:
             required: True
         "options":
             type: str
-        "min_length_required":
+        "minimum_length":
             required: True
             type: int
         "adapters":
